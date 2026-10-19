@@ -28,3 +28,40 @@ CREATE TABLE posts (
     criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     atualizado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE quadrinhos_monitorados (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    titulo VARCHAR(255) NOT NULL,
+    editora VARCHAR(100),
+    isbn VARCHAR(20),
+    ativo BOOLEAN DEFAULT TRUE,
+    criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE precos_quadrinhos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    quadrinho_id INT NOT NULL,
+    loja VARCHAR(100) NOT NULL,
+    preco DECIMAL(10,2) NOT NULL,
+    url VARCHAR(500),
+    data_consulta TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (quadrinho_id)
+        REFERENCES quadrinhos_monitorados(id)
+        ON DELETE CASCADE
+);
+
+CREATE TABLE promocoes_quadrinhos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    quadrinho_id INT NOT NULL,
+    loja VARCHAR(100) NOT NULL,
+    preco_anterior DECIMAL(10,2),
+    preco_atual DECIMAL(10,2) NOT NULL,
+    desconto_percentual DECIMAL(5,2),
+    url VARCHAR(500),
+    detectada_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (quadrinho_id)
+        REFERENCES quadrinhos_monitorados(id)
+        ON DELETE CASCADE
+);
