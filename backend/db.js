@@ -1,7 +1,7 @@
-const mysql = require('mysql2');
-require('dotenv').config();
 
-// Cria a piscina de conexões com o MySQL
+const mysql = require('mysql2');
+require('dotenv').config({ quiet: true });
+
 const pool = mysql.createPool({
     host: process.env.DB_HOST,
     user: process.env.DB_USER,
@@ -12,17 +12,19 @@ const pool = mysql.createPool({
     queueLimit: 0
 });
 
-// Converte para usar Promises (async/await)
 const db = pool.promise();
 
-// Testa a conexão ao iniciar
 pool.getConnection((err, connection) => {
     if (err) {
-        console.error('❌ Erro ao conectar com o banco MySQL:', err.message);
-    } else {
-        console.log('✅ Conectado com sucesso ao banco de dados MySQL (geek)!');
-        connection.release();
+        console.error(
+            '❌ Erro ao conectar com o banco MySQL:',
+            err.message
+        );
+        return;
     }
+
+    console.log('✅ Conectado com sucesso ao banco MySQL!');
+    connection.release();
 });
 
 module.exports = db;

@@ -6,8 +6,12 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const db = require('./db');
 require('dotenv').config();
+const { iniciarAgendador } = require('./precos/agendador');
+
 
 const app = express();
+
+
 
 // =========================================
 // MIDDLEWARES DE SEGURANÇA
@@ -107,6 +111,63 @@ function podeGerenciarPost(post, user) {
 
 // Alias de compatibilidade (nome antigo em espanhol)
 const podeGestionarPost = podeGerenciarPost;
+
+
+/* =========================================
+   ROTA DO HISTÓRICO DE PREÇOS DE HQs
+   ========================================= */
+   app.get('/api/monitor/historico/:id', async (req, res) => {
+    try {
+        const quadrinhoId = Number(req.params.id);
+
+        if (!Number.isInteger(quadrinhoId) || quadrinhoId <= 0) {
+            return res.status(400).json({
+                mensagem: 'ID da HQ inválido.'
+            });
+        }
+
+        const [precos] = await db.query(
+            `SELECT
+                loja,
+                preco,
+                url,
+                data_consulta
+             FROM precos_quadrinhos
+             WHERE quadrinho_id = ?
+             ORDER BY data_consulta DESC`,
+            [quadrinhoId]
+        );
+
+        const [promocoes] = await db.query(
+            `SELECT
+                loja,
+                preco_anterior,
+                preco_atual,
+                desconto_percentual,
+                url,
+                detectada_em
+             FROM promocoes_quadrinhos
+             WHERE quadrinho_id = ?
+             ORDER BY detectada_em DESC`,
+            [quadrinhoId]
+        );
+
+        res.json({
+            quadrinho_id: quadrinhoId,
+            total_precos: precos.length,
+            total_promocoes: promocoes.length,
+            precos,
+            promocoes
+        });
+    } catch (erro) {
+        console.error('Erro ao consultar histórico:', erro.message);
+
+        res.status(500).json({
+            mensagem: 'Erro ao consultar o histórico de preços.'
+        });
+    }
+});
+
 
 // =========================================
 // ROTAS DE POSTAGENS
@@ -680,10 +741,64 @@ app.use((err, req, res, next) => {
     res.status(500).json({ mensagem: 'Erro interno do servidor.' });
 });
 
+
+
+/* =========================================
+   ROTA DO MONITOR DE PREÇOS DE HQs
+   ========================================= */
+   app.get('/api/monitor/precos', async (req, res) => {
+    try {
+        const [quadrinhos] = await db.query(`
+            SELECT
+                q.id AS quadrinho_id,
+                q.titulo,
+                q.editora,
+                q.isbn,
+                p.loja,
+                p.preco,
+                p.url,
+                p.data_consulta
+            FROM quadrinhos_monitorados q
+            LEFT JOIN (
+                SELECT p1.*
+                FROM precos_quadrinhos p1
+                INNER JOIN (
+                    SELECT
+                        quadrinho_id,
+                        loja,
+                        MAX(id) AS id
+                    FROM precos_quadrinhos
+                    GROUP BY quadrinho_id, loja
+                ) ultimos ON ultimos.id = p1.id
+            ) p ON p.quadrinho_id = q.id
+            WHERE q.ativo = 1
+            ORDER BY q.titulo ASC, p.loja ASC
+        `);
+
+        res.json({
+            mensagem: 'Consulta do monitor realizada com sucesso.',
+            total: quadrinhos.length,
+            quadrinhos
+        });
+    } catch (erro) {
+        console.error('Erro ao consultar preços:', erro.message);
+
+        res.status(500).json({
+            mensagem: 'Erro ao consultar os preços monitorados.'
+        });
+    }
+});
+
+
 // =========================================
 // Inicialização do servidor
 // =========================================
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-    console.log(`🚀 Servidor rodando na porta ${PORT}: http://localhost:${PORT}`);
+
+const servidor = app.listen(PORT, () => {
+    console.log(
+        `🚀 Servidor rodando na porta ${PORT}: http://localhost:${PORT}`
+    );
+
+    iniciarAgendador();
 });

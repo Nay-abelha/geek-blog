@@ -1,15 +1,81 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Blog Geek</title>
+    <title>Promoções de HQs | GeekBlog</title>
     <link rel="stylesheet" href="style.css">
+
+    <style>
+        .monitor-container {
+            max-width: 1100px;
+            margin: 35px auto;
+            padding: 20px;
+        }
+
+        .monitor-titulo {
+            margin-bottom: 10px;
+        }
+
+        .monitor-descricao {
+            margin-bottom: 25px;
+            line-height: 1.6;
+        }
+
+        .hq-card {
+            padding: 22px;
+            margin-bottom: 22px;
+            border: 1px solid #444;
+            border-radius: 12px;
+            background: rgba(100, 100, 140, 0.08);
+        }
+
+        .hq-card h2 {
+            margin-top: 0;
+        }
+
+        .hq-status {
+            padding: 12px;
+            border-radius: 8px;
+            background: rgba(128, 128, 128, 0.12);
+            line-height: 1.6;
+        }
+
+        .hq-lista {
+            padding-left: 20px;
+            line-height: 1.9;
+            overflow-wrap: anywhere;
+        }
+
+        .hq-lista a {
+            overflow-wrap: anywhere;
+        }
+
+        .monitor-botao {
+            padding: 10px 16px;
+            margin: 10px 0;
+            border: none;
+            border-radius: 7px;
+            cursor: pointer;
+        }
+
+        .monitor-mensagem {
+            margin: 20px 0;
+            line-height: 1.6;
+        }
+
+        .hq-secao {
+            margin-top: 22px;
+        }
+    </style>
 </head>
+
 <body>
 
     <header class="navbar">
         <div class="logo">GeekBlog</div>
+
         <nav>
             <ul>
                 <li><a href="index.html">Home</a></li> |
@@ -21,100 +87,349 @@
         </nav>
     </header>
 
-    <div class="search-container">
-        <div class="search-box">
-            <input type="text" placeholder="Pesquisar HQs, personagens, notícias...">
-            <button type="submit">🔍</button>
-        </div>
-    </div>
+    <main class="monitor-container">
+        <h1 class="monitor-titulo">Monitor de Preços de HQs</h1>
+
+        <p class="monitor-descricao">
+            Acompanhe os preços registrados, consulte o histórico
+            e confira as promoções detectadas pelo GeekBlog.
+        </p>
+
+        <button
+            type="button"
+            class="monitor-botao"
+            id="atualizar-monitor"
+        >
+            Atualizar consulta
+        </button>
+
+        <p
+            id="monitor-mensagem"
+            class="monitor-mensagem"
+            role="status"
+            aria-live="polite"
+        >
+            Carregando HQs monitoradas...
+        </p>
+
+        <section id="lista-hqs" aria-label="HQs monitoradas"></section>
+    </main>
+
     <script>
-        // =========================================
-        // LINK "MEU PAINEL" SEGUNDO ROL (se houver sessão)
-        // =========================================
-        (function() {
+        // Mantém o acesso ao painel conforme o tipo de usuário.
+        (function () {
             const enlace = document.getElementById('enlace-login');
-            if (!enlace) return;
+
             try {
-                const usuario = JSON.parse(localStorage.getItem('usuario') || 'null');
-                if (usuario && localStorage.getItem('token')) {
+                const usuario = JSON.parse(
+                    localStorage.getItem('usuario') || 'null'
+                );
+
+                if (enlace && usuario && localStorage.getItem('token')) {
                     const paginaPorRol = {
                         admin: 'adm.html',
                         editor: 'editor.html',
                         autor: 'escritor.html'
                     };
+
                     enlace.href = paginaPorRol[usuario.role] || 'adm.html';
                     enlace.textContent = 'Meu Painel';
                 }
-            } catch (e) { /* sem sessão: mantém o link de Login */ }
+            } catch (erro) {
+                console.warn('Não foi possível verificar a sessão.');
+            }
         })();
 
-        // =========================================
-        // BANNER DE COOKIES (LGPD)
-        // =========================================
-        function aceitarCookies() {
-            localStorage.setItem('cookies_aceitos', 'true');
-            document.getElementById('cookie-banner').style.display = 'none';
+        const API = 'http://localhost:3000/api';
+
+        const listaHqs = document.getElementById('lista-hqs');
+        const mensagem = document.getElementById('monitor-mensagem');
+        const botaoAtualizar = document.getElementById('atualizar-monitor');
+
+        function criarElemento(tag, texto, classe) {
+            const elemento = document.createElement(tag);
+
+            if (texto !== undefined && texto !== null) {
+                elemento.textContent = texto;
+            }
+
+            if (classe) {
+                elemento.className = classe;
+            }
+
+            return elemento;
         }
 
-        // Verifica se o usuário já aceitou os cookies
-        if (localStorage.getItem('cookies_aceitos') === 'true') {
-            document.getElementById('cookie-banner').style.display = 'none';
+        function formatarPreco(valor) {
+            const preco = Number(valor);
+
+            if (!Number.isFinite(preco) || preco <= 0) {
+                return 'Preço indisponível';
+            }
+
+            return preco.toLocaleString('pt-BR', {
+                style: 'currency',
+                currency: 'BRL'
+            });
         }
 
-        // =========================================
-        // CARREGAR POSTS DO BANCO (com sanitização XSS)
-        // =========================================
-        async function carregarPostsDoBanco() {
+        function formatarData(data) {
+            if (!data) return 'Data indisponível';
+
+            const dataConvertida = new Date(data);
+
+            if (Number.isNaN(dataConvertida.getTime())) {
+                return 'Data indisponível';
+            }
+
+            return dataConvertida.toLocaleString('pt-BR');
+        }
+
+        function adicionarLink(container, url, texto) {
+            if (!url) return;
+
             try {
-                const resposta = await fetch('http://localhost:3000/api/posts');
-                const posts = await resposta.json();
+                const endereco = new URL(url);
 
-                console.log('Posts vindos do banco MySQL:', posts);
-
-                if (posts && posts.length > 0) {
-                    const container = document.getElementById('posts-do-banco');
-                    
-                    posts.forEach((post, index) => {
-                        const classeInversao = index % 2 === 0 ? '' : 'row-reverse';
-
-                        // Cria o elemento section
-                        const section = document.createElement('section');
-                        section.className = `weekly-highlight ${classeInversao}`;
-
-                        // Cria o div da imagem
-                        const divImagem = document.createElement('div');
-                        divImagem.className = 'highlight-image';
-                        const img = document.createElement('img');
-                        img.src = post.imagem_capa_url || 'https://via.placeholder.com/800x450?text=GeekBlog';
-                        img.alt = post.titulo;
-                        divImagem.appendChild(img);
-
-                        // Cria o div do texto
-                        const divTexto = document.createElement('div');
-                        divTexto.className = 'highlight-text';
-                        const h1 = document.createElement('h1');
-                        h1.textContent = post.titulo; // textContent previne XSS
-                        const p = document.createElement('p');
-                        p.textContent = post.conteudo; // textContent previne XSS
-                        divTexto.appendChild(h1);
-                        divTexto.appendChild(p);
-
-                        // Monta a estrutura
-                        section.appendChild(divImagem);
-                        section.appendChild(divTexto);
-                        container.appendChild(section);
-                    });
+                if (!['http:', 'https:'].includes(endereco.protocol)) {
+                    return;
                 }
+
+                const link = criarElemento('a', texto);
+                link.href = endereco.href;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+
+                container.appendChild(document.createTextNode(' — '));
+                container.appendChild(link);
             } catch (erro) {
-                console.error('Erro ao buscar dados do banco:', erro);
+                // Ignora endereços inválidos.
             }
         }
 
-        // Executa ao carregar a página
-        carregarPostsDoBanco();
+        async function carregarHistorico(id, card) {
+            const secao = criarElemento('section', undefined, 'hq-secao');
+
+            secao.appendChild(
+                criarElemento('h3', 'Histórico de preços')
+            );
+
+            secao.appendChild(
+                criarElemento('p', 'Consultando histórico...')
+            );
+
+            card.appendChild(secao);
+
+            try {
+                const resposta = await fetch(
+                    `${API}/monitor/historico/${encodeURIComponent(id)}`
+                );
+
+                if (!resposta.ok) {
+                    throw new Error('Não foi possível consultar o histórico.');
+                }
+
+                const dados = await resposta.json();
+
+                secao.replaceChildren();
+                secao.appendChild(
+                    criarElemento('h3', 'Histórico de preços')
+                );
+
+                if (dados.precos && dados.precos.length > 0) {
+                    secao.appendChild(
+                        criarElemento('h4', 'Preços registrados')
+                    );
+
+                    const lista = criarElemento('ul', undefined, 'hq-lista');
+
+                    dados.precos.forEach(item => {
+                        const linha = criarElemento(
+                            'li',
+                            `${item.loja}: ${formatarPreco(item.preco)} — ${formatarData(item.data_consulta)}`
+                        );
+
+                        adicionarLink(linha, item.url, 'Ver produto');
+                        lista.appendChild(linha);
+                    });
+
+                    secao.appendChild(lista);
+                } else {
+                    secao.appendChild(
+                        criarElemento(
+                            'p',
+                            'Nenhum preço foi registrado para esta HQ.'
+                        )
+                    );
+                }
+
+                secao.appendChild(
+                    criarElemento(
+                        'h4',
+                        `Promoções detectadas: ${dados.total_promocoes ?? 0}`
+                    )
+                );
+
+                if (dados.promocoes && dados.promocoes.length > 0) {
+                    const lista = criarElemento('ul', undefined, 'hq-lista');
+
+                    dados.promocoes.forEach(item => {
+                        const desconto = Number(item.desconto_percentual);
+
+                        const textoDesconto = Number.isFinite(desconto)
+                            ? `${desconto.toLocaleString('pt-BR')}%`
+                            : 'Não informado';
+
+                        const linha = criarElemento(
+                            'li',
+                            `${item.loja}: ${formatarPreco(item.preco_anterior)} → ${formatarPreco(item.preco_atual)} (desconto: ${textoDesconto})`
+                        );
+
+                        adicionarLink(linha, item.url, 'Ver produto');
+                        lista.appendChild(linha);
+                    });
+
+                    secao.appendChild(lista);
+                } else {
+                    secao.appendChild(
+                        criarElemento('p', 'Nenhuma promoção registrada.')
+                    );
+                }
+            } catch (erro) {
+                secao.replaceChildren();
+                secao.appendChild(
+                    criarElemento('h3', 'Histórico de preços')
+                );
+                secao.appendChild(
+                    criarElemento(
+                        'p',
+                        'Não foi possível carregar o histórico. Tente atualizar a consulta.'
+                    )
+                );
+
+                console.error('Erro ao carregar histórico:', erro);
+            }
+        }
+
+        async function carregarMonitor() {
+            botaoAtualizar.disabled = true;
+            listaHqs.replaceChildren();
+            mensagem.textContent = 'Consultando o banco de dados...';
+
+            try {
+                const resposta = await fetch(`${API}/monitor/precos`);
+
+                if (!resposta.ok) {
+                    throw new Error('A API retornou um erro.');
+                }
+
+                const dados = await resposta.json();
+
+                if (!Array.isArray(dados.quadrinhos)) {
+                    throw new Error('Formato de resposta inesperado.');
+                }
+
+                if (dados.quadrinhos.length === 0) {
+                    mensagem.textContent =
+                        'Nenhuma HQ ativa foi cadastrada para monitoramento.';
+                    return;
+                }
+
+                mensagem.textContent =
+                    `HQs encontradas: ${dados.quadrinhos.length}.`;
+
+                const cards = new Map();
+
+                dados.quadrinhos.forEach(hq => {
+                    let card = cards.get(hq.quadrinho_id);
+
+                    if (!card) {
+                        card = criarElemento('article', undefined, 'hq-card');
+
+                        card.appendChild(
+                            criarElemento('h2', hq.titulo)
+                        );
+
+                        card.appendChild(
+                            criarElemento(
+                                'p',
+                                `Editora: ${hq.editora || 'Não informada'}`
+                            )
+                        );
+
+                        card.appendChild(
+                            criarElemento(
+                                'p',
+                                `ISBN: ${hq.isbn || 'Não informado'}`
+                            )
+                        );
+
+                        const secaoPrecos = criarElemento('section');
+                        secaoPrecos.appendChild(
+                            criarElemento('h3', 'Últimos preços por loja')
+                        );
+
+                        const lista = criarElemento(
+                            'ul',
+                            undefined,
+                            'hq-lista'
+                        );
+
+                        secaoPrecos.appendChild(lista);
+                        card.appendChild(secaoPrecos);
+
+                        const secaoHistorico = criarElemento('div');
+                        card.appendChild(secaoHistorico);
+
+                        card.dataset.hqId = hq.quadrinho_id;
+
+                        listaHqs.appendChild(card);
+                        cards.set(hq.quadrinho_id, {
+                            card,
+                            lista,
+                            secaoHistorico
+                        });
+                    }
+
+                    const dadosCard = cards.get(hq.quadrinho_id);
+
+                    if (hq.loja && hq.preco != null) {
+                        const linha = criarElemento(
+                            'li',
+                            `${hq.loja}: ${formatarPreco(hq.preco)}`
+                        );
+
+                        adicionarLink(linha, hq.url, 'Ver produto');
+                        dadosCard.lista.appendChild(linha);
+                    }
+                });
+
+                for (const [id, dadosCard] of cards) {
+                    if (dadosCard.lista.children.length === 0) {
+                        dadosCard.lista.appendChild(
+                            criarElemento(
+                                'li',
+                                'Nenhum preço disponível no momento.'
+                            )
+                        );
+                    }
+
+                    await carregarHistorico(id, dadosCard.card);
+                }
+            } catch (erro) {
+                mensagem.textContent =
+                    'Não foi possível consultar o monitor. Verifique se o backend está rodando.';
+
+                console.error('Erro ao carregar monitor:', erro);
+            } finally {
+                botaoAtualizar.disabled = false;
+            }
+        }
+
+        botaoAtualizar.addEventListener('click', carregarMonitor);
+
+        carregarMonitor();
     </script>
-
-
 
 </body>
 </html>
