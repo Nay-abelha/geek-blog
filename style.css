@@ -1348,3 +1348,30 @@ img, iframe {
     color: #888;
     font-size: 0.8rem;
 }
+
+/*pagina sobre*/
+
+/* Estilo da Seção Sobre / Explicação */
+.about-hero {
+    background-color: #121214;
+    border: 1px solid #2a2a2e;
+    color: #ffffff;
+    padding: 30px 20px;
+    text-align: center;
+    margin: 30px auto;
+    max-width: 1000px;
+    border-radius: 10px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+}
+
+.about-content h2 {
+    font-size: 1.8rem;
+    margin-bottom: 12px;
+    color: #3b82f6; /* Azul destaque, ajuste se preferir outra cor */
+}
+
+.about-content p {
+    font-size: 1rem;
+    line-height: 1.6;
+    color: #a1a1aa;
+}
